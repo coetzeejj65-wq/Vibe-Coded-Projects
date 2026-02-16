@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Raion Connect Invoice Generator (ZAR, VAT‑Inclusive)</title>
+<style>
+body { font-family: Arial, sans-serif; background:#f4f4f4; margin:0; padding:0; }
+.container {
+    max-width:950px; margin:30px auto; background:#fff;
+    border-radius:10px; box-shadow:0 0 10px rgba(0,0,0,0.1);
+    padding:30px;
+}
+header {
+    display:flex; justify-content:space-between; align-items:center;
+    border-bottom:2px solid #ddd; padding-bottom:10px; margin-bottom:20px;
+}
+header img { height:80px; }
+.company-info { text-align:right; font-size:14px; line-height:1.5; }
+h1 { text-align:center; }
+h3 { margin-top:25px; }
+textarea {
+    width:100%; height:100px; border:1px solid #ccc; border-radius:5px; padding:8px; resize:vertical;
+}
+input, button { padding:8px; border:1px solid #ccc; border-radius:5px; margin:5px 0; }
+button { background:#1976d2; color:white; cursor:pointer; }
+table { width:100%; border-collapse:collapse; margin-top:15px; }
+th, td { border:1px solid #ddd; padding:8px; }
+th { background:#eee; }
+#clientDetailsText {
+    white-space:pre-line; background:#fafafa;
+    padding:8px; border:1px solid #ccc; min-height:60px; margin-top:8px;
+}
+@media(max-width:650px){
+    header{flex-direction:column; align-items:flex-start;}
+    .company-info{text-align:left;}
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <!-- Updated logo -->
+        <img src="file:///C:/Users/Desktop/" alt="Company Logo">
+        <div class="company-info">
+            <strong>Company Name</strong><br>
+            Area<br>
+            Area<br>
+            REG No: <br>
+            VAT No: <br>
+        </div>
+    </header>
+
+    <div style="text-align:center; margin:20px 0;">
+        <h2 style="margin:5px 0; font-size:24px;">TAX INVOICE</h2>
+        <div style="margin-top:10px;">
+            <label for="invoiceDate"><strong>Date:</strong></label>
+            <input type="date" id="invoiceDate" style="margin-left:10px;">
+        </div>
+    </div>
+
+    <h1>Invoice Generator</h1>
+
+    <h3>Paste Client Details</h3>
+    <p>Paste the client’s details (address, contact info etc.) here:</p>
+    <textarea id="clientPaste" placeholder="Paste client details..."></textarea><br>
+    <button id="convertClientDetails">Insert Client Details</button>
+
+    <div id="clientDetailsText"></div>
+
+    <h3>Paste System Data</h3>
+    <p>Paste rows copied from your system (e.g. <code>TN‑3607XXL BROTHER SUPER HIGH YIELD BLACK TONER 1</code>):</p>
+    <textarea id="pasteField" placeholder="Paste SKU / Title / Qty rows here..."></textarea><br>
+    <button id="convertPaste">Convert Pasted Data → Invoice Items</button>
+
+    <h3>Items (Prices Include VAT)</h3>
+    <table id="itemsTable">
+        <thead>
+            <tr>
+                <th>SKU</th><th>Title</th><th>Qty</th><th>Price (R, Incl VAT)</th><th>Amount (R)</th><th></th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+    <div id="totals" style="text-align:right; margin-top:15px;">
+        <p>Subtotal (excl VAT 15%): R<span id="subtotal">0.00</span></p>
+        <p>VAT (15%): R<span id="vat">0.00</span></p>
+        <p><strong>Total (Incl VAT): R<span id="total">0.00</span></strong></p>
+    </div>
+
+    <button id="generate">🧾 Generate Printable Invoice</button>
+</div>
+
+<script>
+// -------- Elements --------
+const tbody = document.querySelector("#itemsTable tbody");
+const subtotalEl = document.getElementById("subtotal");
+const vatEl = document.getElementById("vat");
+const totalEl = document.getElementById("total");
+const clientDetailsBox = document.getElementById("clientDetailsText");
+
+// -------- Add / Update / Remove --------
+function addRow(sku="", title="", qty=1, price=0){
+    const tr=document.createElement("tr");
+    tr.innerHTML=`
+        <td><input class="sku" value="${sku}"></td>
+        <td><input class="title" value="${title}"></td>
+        <td><input class="qty" type="number" value="${qty}"></td>
+        <td><input class="price" type="number" step="0.01" value="${price}"></td>
+        <td class="amount">R0.00</td>
+        <td><button class="del" style="background:#c62828;color:white;border:none;padding:6px;">✖</button></td>
+    `;
+    tbody.appendChild(tr);
+    updateTotals();
+}
+
+function updateTotals(){
+    let totalIncl = 0;
+    tbody.querySelectorAll("tr").forEach(r=>{
+        const qty=parseFloat(r.querySelector(".qty").value)||0;
+        const price=parseFloat(r.querySelector(".price").value)||0;
+        const amt=qty*price;
+        r.querySelector(".amount").textContent="R"+amt.toFixed(2);
+        totalIncl += amt;
+    });
+    // Prices include VAT
+    const subtotal = totalIncl / 1.15;
+    const vat = totalIncl - subtotal;
+
+    subtotalEl.textContent=subtotal.toFixed(2);
+    vatEl.textContent=vat.toFixed(2);
+    totalEl.textContent=totalIncl.toFixed(2);
+}
+
+tbody.addEventListener("input",updateTotals);
+tbody.addEventListener("click",e=>{
+    if(e.target.classList.contains("del")){
+        e.target.closest("tr").remove();
+        updateTotals();
+    }
+});
+
+// -------- Paste Items --------
+document.getElementById("convertPaste").addEventListener("click",()=>{
+    const lines=document.getElementById("pasteField").value.trim().split(/\n+/);
+    lines.forEach(line=>{
+        if(!line.trim())return;
+        const parts=line.split(/\t| {2,}/).map(x=>x.trim()).filter(x=>x);
+        const sku=parts[0]||"";
+        const title=parts[1]||"";
+        const qty=parts[2]||1;
+        addRow(sku,title,qty,0);
+    });
+    document.getElementById("pasteField").value="";
+});
+
+// -------- Paste Client Details --------
+document.getElementById("convertClientDetails").addEventListener("click",()=>{
+    const text=document.getElementById("clientPaste").value.trim();
+    clientDetailsBox.textContent=text;
+    document.getElementById("clientPaste").value="";
+});
+
+// -------- Printable Invoice --------
+document.getElementById("generate").onclick=()=>{
+    const clientText=clientDetailsBox.textContent.trim();
+    const invoiceHTML=`
+        <html>
+        <head>
+            <title>Invoice - Raion Connect</title>
+            <style>
+                body{font-family:Arial,sans-serif;margin:40px;color:#222;}
+                header{display:flex;justify-content:space-between;align-items:center;
+                       border-bottom:2px solid #ccc;padding-bottom:10px;margin-bottom:20px;}
+                header img{height:80px;}
+                .company-info{text-align:right;line-height:1.5;font-size:14px;}
+                table{width:100%;border-collapse:collapse;margin-top:10px;}
+                th,td{border:1px solid #888;padding:8px;}
+                th{background:#f0f0f0;}
+                h2{text-align:center;}
+                pre{white-space:pre-line;font-family:inherit;font-size:14px;}
+            </style>
+        </head>
+        <body>
+            <header>
+                <!-- Updated logo also in print -->
+                <img src="Main.png" alt="Raion Connect Logo">
+                <div class="company-info">
+                    <strong>Raion Connect</strong><br>
+                    Witkoppen, Fourways<br>
+                    Johannesburg<br>
+                    REG No: 2019/423790/07<br>
+                    VAT No: 4440288787
+                </div>
+            </header>
+            <h2>TAX INVOICE</h2>
+            <p style="text-align:center;"><strong>Date:</strong> ${document.getElementById("invoiceDate").value || new Date().toLocaleDateString()}</p>
+            <pre>${clientText}</pre>
+            <table>
+                <tr><th>SKU</th><th>Title</th><th>Qty</th><th>Price (R, Incl VAT)</th><th>Amount (R)</th></tr>
+                ${[...tbody.querySelectorAll("tr")].map(tr=>{
+                    const s=tr.querySelector(".sku").value;
+                    const t=tr.querySelector(".title").value;
+                    const q=tr.querySelector(".qty").value;
+                    const p=tr.querySelector(".price").value;
+                    const a=tr.querySelector(".amount").textContent;
+                    return `<tr><td>${s}</td><td>${t}</td><td>${q}</td><td>${p}</td><td>${a}</td></tr>`;
+                }).join("")}
+            </table>
+            <h4 style="text-align:right;">Subtotal (excl VAT 15%): R${subtotalEl.textContent}</h4>
+            <h4 style="text-align:right;">VAT (15%): R${vatEl.textContent}</h4>
+            <h3 style="text-align:right;">Total (Incl VAT): R${totalEl.textContent}</h3>
+        </body>
+        </html>
+    `;
+    const w=window.open("","invoiceWin");
+    if(!w){
+        const msg=document.createElement("div");
+        msg.textContent="⚠️ Pop‑ups are blocked. Please allow them to print the invoice.";
+        msg.style.background="#fdd"; msg.style.color="#900"; msg.style.padding="10px";
+        msg.style.marginTop="10px"; msg.style.border="1px solid #900"; msg.style.borderRadius="5px";
+        document.querySelector(".container").appendChild(msg);
+        return;
+    }
+    w.document.open(); w.document.write(invoiceHTML); w.document.close();
+    w.onload=()=>{w.focus();w.print();};
+};
+
+// -------- Init --------
+addRow();
+</script>
+</body>
+</html>
