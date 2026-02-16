@@ -1,0 +1,1 @@
+Just a collection of code for the tools I created using AI to make my own internalworkflow & processes at work easier. I mostly use Claude AI as I like the functionality that it provides in its coding. ChatGPT is more rigid in its output. It also looks way worse and takes much longer to get to a polished finesd product on a free subscription. 
